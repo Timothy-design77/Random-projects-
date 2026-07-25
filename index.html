@@ -1,3 +1,5 @@
+<!DOCTYPE html>
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Null Geodesic Black Hole Renderer — Schwarzschild / Kerr / Binary</title>
@@ -449,11 +451,17 @@ vec3 starLayer(vec3 dir, float dens, float occ, float amp, float angRad, float s
   cubeUV(dir, uv, face);
   vec2 g  = uv*dens;
   vec2 ci = floor(g), cf = fract(g);
-  /* Never let a star fall below the pixel solid angle, or it scintillates. Growing
-     it conserves flux (amplitude ~ 1/area), floored so faint stars stay visible.  */
+  /* Never let a star fall below the pixel solid angle, or it scintillates. Growing it
+     must conserve the star's flux, so the peak amplitude of the profile scales as the
+     inverse of its area: amp ~ (angRad/aR)^2, exactly and with no floor. A floor here
+     would make the sky's mean surface brightness depend on the render scale — dropping
+     the scale enlarges the pixel, which enlarges aR, and the missing compensation shows
+     up directly as a brighter sky.                                                    */
   float aR = max(angRad, 0.85*uPixAng);
-  amp *= clamp((angRad*angRad)/(aR*aR), 0.30, 1.0);
-  float rad = aR*dens;
+  amp *= (angRad*angRad)/(aR*aR);
+  /* uv is a gnomonic (tangent-plane) cube face, so one uv unit subtends 1 rad only on
+     the face axis; (1 + |uv|^2)^(3/4) is the local linear stretch of that projection. */
+  float rad = aR*dens*pow(1.0 + dot(uv,uv), 0.75);
   float inv = 1.0/max(rad*rad, 1e-9);
   vec3 c = vec3(0.0);
   for(int j=-1;j<=1;j++){
@@ -674,7 +682,11 @@ vec3 traceKerr(vec3 dir){
     /* Polar-axis control.  The 1/sin^2 centrifugal barrier in T(theta) makes the
        theta equation stiff near the axis, and a step that overshoots the turning
        point corrupts the ray.  Bound the step so that |dtheta| stays a fraction of
-       the angular distance to the nearest pole:  dtheta = h p_theta / Sigma .     */
+       the angular distance to the nearest pole:  dtheta = h p_theta / Sigma .
+       This suppresses but does not remove the axis artifact: measured on an edge-on
+       a = 0.99 frame the two columns along the projected spin axis still run about
+       8 percent darker than their neighbours 7-8 px away. Closing that fully needs a
+       chart that is regular on the axis (Kerr-Schild), not a tighter step bound.   */
     float thd = min(y.y, PI - y.y);
     float cth = cos(y.y), sth = max(abs(sin(y.y)), 1.0e-5);
     float SigL = r*r + a2*cth*cth;
@@ -911,7 +923,12 @@ void main(){
   }
   col *= inv*uExposure;
   col = max(col, vec3(0.0));
-  /* HDR is stored in an 8-bit target through a reversible Reinhard encoding. */
+  /* HDR is stored in an 8-bit target through a reversible Reinhard encoding. Its top
+     two code values decode to 254 and 399, so the encoding is only faithful up to a
+     scene radiance of a few hundred. uExposure is applied above, i.e. before the
+     encode, which is what keeps the disk inside that range at every setting the UI can
+     reach: at the brightest combination (dbri 6, exposure 4) the peak recovered
+     radiance is still order unity, and a half-float target renders identically. */
   outColor = vec4(col/(1.0 + col), 1.0);
 }
 `;
