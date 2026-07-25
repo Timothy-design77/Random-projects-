@@ -1,0 +1,1396 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Null Geodesic Black Hole Renderer — Schwarzschild / Kerr / Binary</title>
+<style>
+  :root{
+    --bg:#04060a;
+    --panel:rgba(12,16,24,0.62);
+    --panel-brd:rgba(140,175,255,0.16);
+    --txt:#dfe7f5;
+    --dim:#8c9ab4;
+    --acc:#66c2ff;
+    --acc2:#ffb066;
+    --warn:#ff7a6b;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+  #gl.drag{cursor:grabbing}
+
+  /* ---------------- control panel ---------------- */
+  #ui{
+    position:fixed;top:14px;right:14px;width:326px;max-height:calc(100vh - 28px);
+    display:flex;flex-direction:column;
+    background:var(--panel);border:1px solid var(--panel-brd);border-radius:14px;
+    backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+    box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05);
+    z-index:10;overflow:hidden;transition:max-height .28s ease;
+  }
+  #ui.collapsed{max-height:46px}
+  #ui-head{
+    display:flex;align-items:center;gap:8px;padding:11px 13px;cursor:pointer;flex:0 0 auto;
+    border-bottom:1px solid rgba(140,175,255,.10);user-select:none;
+  }
+  #ui-head h1{font-size:12px;margin:0;letter-spacing:.10em;text-transform:uppercase;font-weight:600;color:#eef3fb}
+  #ui-head .sub{font-size:10px;color:var(--dim);letter-spacing:.04em;margin-left:auto;font-family:var(--mono)}
+  #ui-body{overflow-y:auto;overscroll-behavior:contain;padding:4px 13px 13px}
+  #ui-body::-webkit-scrollbar{width:8px}
+  #ui-body::-webkit-scrollbar-thumb{background:rgba(140,175,255,.20);border-radius:8px}
+
+  .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:11px 0 4px;
+    background:rgba(0,0,0,.34);padding:3px;border-radius:9px;border:1px solid rgba(140,175,255,.10)}
+  .tabs button{
+    background:none;border:0;color:var(--dim);font:600 10.5px/1 inherit;letter-spacing:.03em;
+    padding:8px 2px;border-radius:6px;cursor:pointer;transition:.16s;font-family:inherit;
+  }
+  .tabs button:hover{color:#cfe0f7}
+  .tabs button.on{background:linear-gradient(180deg,rgba(102,194,255,.24),rgba(102,194,255,.12));
+    color:#eaf5ff;box-shadow:inset 0 0 0 1px rgba(102,194,255,.35)}
+
+  .grp{margin-top:13px;padding-top:10px;border-top:1px solid rgba(140,175,255,.09)}
+  .grp:first-of-type{border-top:0}
+  .grp>.gt{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#6f83a4;margin-bottom:7px;font-weight:700}
+
+  .row{margin:9px 0}
+  .row .lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+  .row .lab span:first-child{color:#c2cee2;font-size:11.5px}
+  .row .lab .val{font-family:var(--mono);font-size:10.5px;color:var(--acc);letter-spacing:-.01em}
+
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:3px;outline:0;
+    background:linear-gradient(90deg,var(--acc) 0%,var(--acc) var(--p,50%),rgba(255,255,255,.11) var(--p,50%),rgba(255,255,255,.11) 100%);
+    cursor:pointer;margin:0;
+  }
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:#eaf4ff;border:2px solid #2d76a8;box-shadow:0 0 8px rgba(102,194,255,.7);cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#eaf4ff;
+    border:2px solid #2d76a8;box-shadow:0 0 8px rgba(102,194,255,.7);cursor:pointer}
+
+  .chk{display:flex;align-items:center;gap:9px;margin:8px 0;cursor:pointer;user-select:none}
+  .chk input{position:absolute;opacity:0;pointer-events:none}
+  .chk .sw{width:32px;height:17px;border-radius:10px;background:rgba(255,255,255,.12);position:relative;
+    transition:.18s;flex:0 0 auto;border:1px solid rgba(255,255,255,.08)}
+  .chk .sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;
+    background:#9fb0c8;transition:.18s}
+  .chk input:checked + .sw{background:rgba(102,194,255,.42);border-color:rgba(102,194,255,.5)}
+  .chk input:checked + .sw::after{left:16px;background:#eaf5ff;box-shadow:0 0 7px rgba(102,194,255,.9)}
+  .chk .t{font-size:11.5px;color:#c2cee2}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+  .btns button{
+    background:rgba(255,255,255,.055);border:1px solid rgba(140,175,255,.18);color:#d8e4f5;
+    padding:8px 4px;border-radius:7px;font:600 11px inherit;cursor:pointer;transition:.15s;font-family:inherit
+  }
+  .btns button:hover{background:rgba(102,194,255,.18);border-color:rgba(102,194,255,.45)}
+  .btns button.hot{background:linear-gradient(180deg,rgba(255,176,102,.26),rgba(255,176,102,.12));
+    border-color:rgba(255,176,102,.5);color:#ffe6cc}
+
+  #readout{margin-top:12px;padding:9px 10px;border-radius:9px;background:rgba(0,0,0,.34);
+    border:1px solid rgba(140,175,255,.10);font-family:var(--mono);font-size:10px;line-height:1.65;color:#9fb2cd}
+  #readout b{color:#d9e6f8;font-weight:600}
+  #readout .k{color:#6f83a4}
+  .note{font-size:10px;color:#6f83a4;line-height:1.5;margin-top:8px}
+
+  #hud{position:fixed;left:14px;bottom:12px;z-index:9;font-family:var(--mono);font-size:10px;
+    color:#61738f;letter-spacing:.02em;pointer-events:none;text-shadow:0 1px 4px #000}
+  #hud b{color:#8fa6c6;font-weight:600}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:99;
+    background:#04060a;color:#ff9c8f;font-family:var(--mono);font-size:12px;padding:30px;white-space:pre-wrap;overflow:auto}
+  @media (max-width:640px){
+    #ui{width:calc(100vw - 20px);right:10px;top:10px}
+    #hud{display:none}
+  }
+</style>
+
+<canvas id="gl"></canvas>
+
+<div id="ui">
+  <div id="ui-head">
+    <h1>Null Geodesic Renderer</h1>
+    <span class="sub" id="fps">— fps</span>
+  </div>
+  <div id="ui-body">
+
+    <div class="tabs" id="tabs">
+      <button data-mode="0" class="on">SCHWARZSCHILD</button>
+      <button data-mode="1">KERR</button>
+      <button data-mode="2">BINARY</button>
+    </div>
+
+    <!-- ============ SPACETIME ============ -->
+    <div class="grp">
+      <div class="gt">Spacetime</div>
+      <div class="row" data-mode="0,1,2">
+        <div class="lab"><span>Mass&nbsp;M</span><span class="val" id="v_mass"></span></div>
+        <input type="range" id="s_mass" min="0.3" max="3" step="0.01" value="1">
+      </div>
+      <div class="row" data-mode="1">
+        <div class="lab"><span>Spin&nbsp;a/M</span><span class="val" id="v_spin"></span></div>
+        <input type="range" id="s_spin" min="0" max="0.99" step="0.001" value="0.85">
+      </div>
+      <div class="row" data-mode="2">
+        <div class="lab"><span>Mass ratio&nbsp;q = m&#8322;/m&#8321;</span><span class="val" id="v_q"></span></div>
+        <input type="range" id="s_q" min="0.05" max="1" step="0.01" value="0.7">
+      </div>
+      <div class="row" data-mode="2">
+        <div class="lab"><span>Separation&nbsp;a<sub>orb</sub>/M</span><span class="val" id="v_sep"></span></div>
+        <input type="range" id="s_sep" min="2.5" max="45" step="0.1" value="14">
+      </div>
+      <div class="row" data-mode="2">
+        <div class="lab"><span>Inspiral rate</span><span class="val" id="v_rate"></span></div>
+        <input type="range" id="s_rate" min="0.05" max="8" step="0.01" value="1">
+      </div>
+      <div class="btns" data-mode="2">
+        <button id="b_play" class="hot">&#9654;&nbsp; PLAY INSPIRAL</button>
+        <button id="b_reset">&#8635;&nbsp; RESET</button>
+      </div>
+      <div class="note" data-mode="2">Approximation: rays are traced through a linear
+        superposition of two <i>exact</i> isotropic&#8209;Schwarzschild optical media at the bodies'
+        instantaneous positions — correct to leading post&#8209;Newtonian order, but neglecting
+        retardation and gravitomagnetic terms. Orbital decay is Peters&nbsp;(1964) quadrupole
+        radiation reaction; the ringdown uses the l&nbsp;=&nbsp;m&nbsp;=&nbsp;2 quasi&#8209;normal mode of the
+        remnant, on a deliberately slowed clock. Modes&nbsp;1&#8209;2 involve no such approximation.</div>
+    </div>
+
+    <!-- ============ OBSERVER ============ -->
+    <div class="grp">
+      <div class="gt">Observer</div>
+      <div class="row">
+        <div class="lab"><span>Distance&nbsp;r<sub>obs</sub>/M</span><span class="val" id="v_dist"></span></div>
+        <input type="range" id="s_dist" min="3.2" max="90" step="0.1" value="34">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Inclination&nbsp;&theta;</span><span class="val" id="v_incl"></span></div>
+        <input type="range" id="s_incl" min="1" max="179" step="0.1" value="84">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Azimuth&nbsp;&phi;</span><span class="val" id="v_azim"></span></div>
+        <input type="range" id="s_azim" min="-180" max="180" step="0.1" value="0">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Field of view</span><span class="val" id="v_fov"></span></div>
+        <input type="range" id="s_fov" min="12" max="95" step="0.5" value="42">
+      </div>
+    </div>
+
+    <!-- ============ DISK ============ -->
+    <div class="grp">
+      <div class="gt">Accretion disk</div>
+      <label class="chk"><input type="checkbox" id="c_disk" checked><span class="sw"></span><span class="t">Enable thin disk</span></label>
+      <div class="row">
+        <div class="lab"><span>Outer radius&nbsp;r<sub>out</sub>/M</span><span class="val" id="v_dout"></span></div>
+        <input type="range" id="s_dout" min="7" max="60" step="0.1" value="18">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Peak temperature</span><span class="val" id="v_temp"></span></div>
+        <input type="range" id="s_temp" min="1500" max="40000" step="50" value="6800">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Optical depth&nbsp;(density)</span><span class="val" id="v_dens"></span></div>
+        <input type="range" id="s_dens" min="0.05" max="1" step="0.01" value="0.85">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Brightness</span><span class="val" id="v_dbri"></span></div>
+        <input type="range" id="s_dbri" min="0.05" max="6" step="0.01" value="1.6">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Turbulence</span><span class="val" id="v_turb"></span></div>
+        <input type="range" id="s_turb" min="0" max="1" step="0.01" value="0.55">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Flow rate</span><span class="val" id="v_flow"></span></div>
+        <input type="range" id="s_flow" min="0" max="200" step="1" value="40">
+      </div>
+      <label class="chk"><input type="checkbox" id="c_beam" checked><span class="sw"></span><span class="t">Redshift &amp; Doppler beaming (g&#8308;)</span></label>
+      <label class="chk"><input type="checkbox" id="c_shift" checked><span class="sw"></span><span class="t">Spectral shift (Planck re&#8209;colour)</span></label>
+    </div>
+
+    <!-- ============ SKY ============ -->
+    <div class="grp">
+      <div class="gt">Background sky</div>
+      <label class="chk"><input type="checkbox" id="c_sky" checked><span class="sw"></span><span class="t">Procedural starfield</span></label>
+      <label class="chk"><input type="checkbox" id="c_neb" checked><span class="sw"></span><span class="t">Galactic nebulosity</span></label>
+      <div class="row">
+        <div class="lab"><span>Sky brightness</span><span class="val" id="v_sky"></span></div>
+        <input type="range" id="s_sky" min="0" max="4" step="0.01" value="1">
+      </div>
+    </div>
+
+    <!-- ============ INTEGRATOR ============ -->
+    <div class="grp">
+      <div class="gt">RK4 integrator &amp; imaging</div>
+      <div class="row">
+        <div class="lab"><span>Max steps / ray</span><span class="val" id="v_steps"></span></div>
+        <input type="range" id="s_steps" min="48" max="400" step="1" value="220">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Step size&nbsp;h</span><span class="val" id="v_hs"></span></div>
+        <input type="range" id="s_hs" min="0.3" max="2.5" step="0.01" value="1">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Render scale</span><span class="val" id="v_rs"></span></div>
+        <input type="range" id="s_rs" min="0.35" max="1" step="0.01" value="0.8">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Exposure</span><span class="val" id="v_exp"></span></div>
+        <input type="range" id="s_exp" min="0.05" max="4" step="0.01" value="1">
+      </div>
+      <div class="row">
+        <div class="lab"><span>Bloom</span><span class="val" id="v_bloom"></span></div>
+        <input type="range" id="s_bloom" min="0" max="2" step="0.01" value="0.7">
+      </div>
+      <label class="chk"><input type="checkbox" id="c_aa"><span class="sw"></span><span class="t">4&times; rotated&#8209;grid supersampling</span></label>
+    </div>
+
+    <div id="readout"></div>
+    <div class="note">Units: G = c = 1 (geometrised). Lengths quoted in gravitational radii r<sub>g</sub> = GM/c&sup2;.
+      Rays are past&#8209;directed null geodesics integrated by RK4 from the observer's local orthonormal (ZAMO) tetrad.</div>
+  </div>
+</div>
+
+<div id="hud"><b>drag</b> orbit &nbsp;·&nbsp; <b>wheel</b> dolly &nbsp;·&nbsp; <b>shift+drag</b> field of view &nbsp;·&nbsp; <b>H</b> hide panel</div>
+<div id="err"></div>
+
+<script>
+"use strict";
+/* =====================================================================================
+   Physically based black-hole renderer.
+
+   Mode 0/1 : exact null geodesics of the Kerr family in Boyer-Lindquist coordinates,
+              integrated as a Hamiltonian system  H = 1/2 g^{mu nu} p_mu p_nu = 0 .
+              a = 0 collapses the metric to Schwarzschild.
+   Mode 2   : superposed isotropic-Schwarzschild optical media (leading-order
+              post-Newtonian ray deflection) for an inspiralling binary.
+   ===================================================================================== */
+
+const CVS = document.getElementById('gl');
+const ERR = document.getElementById('err');
+
+function fatal(msg){ ERR.style.display='flex'; ERR.textContent = msg; throw new Error(msg); }
+
+/* ---------- context ---------- */
+let gl = CVS.getContext('webgl2', {alpha:false, antialias:false, depth:false, stencil:false,
+                                   powerPreference:'high-performance', preserveDrawingBuffer:false});
+let ES3 = !!gl;
+if(!gl){
+  gl = CVS.getContext('webgl', {alpha:false, antialias:false, depth:false, stencil:false,
+                                powerPreference:'high-performance'}) ||
+       CVS.getContext('experimental-webgl');
+}
+if(!gl) fatal('WebGL is not available in this browser.');
+
+/* Shader preludes let one GLSL body compile as either ES 1.00 or ES 3.00. */
+const VS_PRE = ES3
+  ? "#version 300 es\nprecision highp float;\n#define ATTR in\n#define VARY out\n"
+  : "precision highp float;\n#define ATTR attribute\n#define VARY varying\n";
+const FS_HEAD = ES3
+  ? "#version 300 es\nprecision highp float;\nprecision highp int;\n#define VARY in\n#define TEX texture\nout vec4 outColor;\n"
+  : "precision highp float;\nprecision mediump int;\n#define VARY varying\n#define TEX texture2D\n#define outColor gl_FragColor\n";
+
+/* ===================================================================================== */
+/*  VERTEX SHADER — full-screen triangle                                                 */
+/* ===================================================================================== */
+const VERT = VS_PRE + `
+ATTR vec2 aPos;
+VARY vec2 vUV;
+void main(){
+  vUV = aPos*0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+/* ===================================================================================== */
+/*  MAIN FRAGMENT SHADER — curved-spacetime raymarcher                                   */
+/* ===================================================================================== */
+const FRAG = FS_HEAD + `
+VARY vec2 vUV;
+
+#define MAXSTEPS 400
+#define PI  3.14159265358979
+#define TAU 6.28318530717959
+
+uniform vec2  uRes;
+uniform float uTime;          // simulation time  [ M ]
+uniform int   uMode;          // 0 Schwarzschild | 1 Kerr | 2 binary
+uniform int   uSteps;
+uniform int   uAA;
+uniform float uHScale;
+uniform float uExposure;
+
+/* --- observer --- */
+uniform vec3  uCamPos;                 // Cartesian position of the observer
+uniform vec3  uCamRight, uCamUp, uCamFwd;
+uniform float uTanHalfFov;
+uniform float uCamR, uCamTheta, uCamPhi;   // Boyer-Lindquist coordinates of the observer
+uniform float uPixAng;                     // angular size of one pixel [rad]
+
+/* --- metric parameters --- */
+uniform float uM;            // mass M            (geometrised, G = c = 1)
+uniform float uA;            // spin a = J/M      (|a| <= M)
+
+/* --- accretion disk --- */
+uniform float uDiskOn, uDiskInner, uDiskOuter, uDiskTemp;
+uniform float uDiskOpacity, uDiskBright, uDiskTurb, uDiskFlow;
+uniform float uBeaming, uSpecShift;
+
+/* --- sky --- */
+uniform float uSkyOn, uNebOn, uSkyBright;
+
+/* --- binary --- */
+uniform vec3  uBH1, uBH2;
+uniform float uM1, uM2;
+uniform float uFlash, uFlashR;   // ringdown / merger luminosity shell
+
+/* ===================================================================================== */
+/*  Colour science: Planck's law folded through the CIE 1931 observer                    */
+/* ===================================================================================== */
+
+/* Piecewise-Gaussian fit to the CIE 1931 2-deg colour matching functions
+   (Wyman, Sloan & Shirley 2013). lambda in nanometres.                                   */
+float gpiece(float x, float mu, float s1, float s2){
+  float t = (x - mu) * ((x < mu) ? 1.0/s1 : 1.0/s2);
+  return exp(-0.5*t*t);
+}
+vec3 cie1931(float l){
+  float X = 1.056*gpiece(l,599.8,37.9,31.0) + 0.362*gpiece(l,442.0,16.0,26.7) - 0.065*gpiece(l,501.1,20.4,26.2);
+  float Y = 0.821*gpiece(l,568.8,46.9,40.5) + 0.286*gpiece(l,530.9,16.3,31.1);
+  float Z = 1.217*gpiece(l,437.0,11.8,36.0) + 0.681*gpiece(l,459.0,26.0,13.8);
+  return vec3(X,Y,Z);
+}
+/* Planck spectral radiance  B(lambda,T) = 2hc^2 / ( lambda^5 (exp(hc/lambda k T) - 1) )
+   c1 = 2hc^2 = 1.1910429e-16 W m^2 sr^-1 ;  c2 = hc/k = 1.4387769e-2 m K               */
+float planck(float lambdaNM, float T){
+  float l  = lambdaNM * 1.0e-9;
+  float l2 = l*l;
+  float l5 = l2*l2*l;
+  float e  = min(1.4387769e-2/(l*T), 80.0);   // clamp keeps exp() inside float32 range
+  return (1.1910429e-16/l5) / (exp(e) - 1.0);
+}
+/* CIE XYZ -> linear sRGB (D65) */
+vec3 xyz2rgb(vec3 c){
+  return vec3(dot(c, vec3( 3.2404542,-1.5371385,-0.4985314)),
+              dot(c, vec3(-0.9692660, 1.8760108, 0.0415560)),
+              dot(c, vec3( 0.0556434,-0.2040259, 1.0572252)));
+}
+/* Chromaticity of a blackbody at temperature T, normalised to unit peak channel. */
+vec3 blackbodyRGB(float T){
+  T = clamp(T, 700.0, 45000.0);
+  vec3 xyz = vec3(0.0);
+  for(int i=0;i<16;i++){
+    float lam = 380.0 + (float(i)+0.5)*25.0;   // 380 .. 780 nm
+    xyz += cie1931(lam) * planck(lam, T);
+  }
+  vec3 rgb = max(xyz2rgb(xyz), vec3(0.0));
+  float m = max(rgb.r, max(rgb.g, rgb.b));
+  return (m > 1.0e-20) ? rgb/m : vec3(1.0);
+}
+
+/* ===================================================================================== */
+/*  Hashes / noise (procedural sky and disk turbulence)                                  */
+/* ===================================================================================== */
+float h31(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453123); }
+vec3  h33(vec3 p){
+  p = fract(p*vec3(0.1031,0.1030,0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx)*p.zyx);
+}
+float vnoise(vec3 p){
+  vec3 i = floor(p), f = fract(p);
+  f = f*f*(3.0-2.0*f);
+  float a000=h31(i+vec3(0,0,0)), a100=h31(i+vec3(1,0,0));
+  float a010=h31(i+vec3(0,1,0)), a110=h31(i+vec3(1,1,0));
+  float a001=h31(i+vec3(0,0,1)), a101=h31(i+vec3(1,0,1));
+  float a011=h31(i+vec3(0,1,1)), a111=h31(i+vec3(1,1,1));
+  return mix(mix(mix(a000,a100,f.x), mix(a010,a110,f.x), f.y),
+             mix(mix(a001,a101,f.x), mix(a011,a111,f.x), f.y), f.z);
+}
+float fbm(vec3 p){
+  float s = 0.0, a = 0.5;
+  for(int i=0;i<4;i++){ s += a*vnoise(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
+/* Gas pattern advected by the differential rotation of the flow.  A Keplerian shear
+   winds any comoving texture up without bound, so two layers half a period out of
+   phase are cross-faded; each layer's winding time stays within +-T/2 and the
+   pattern therefore never aliases however long the simulation runs.               */
+float swirlTex(float r, float ang0, float Om){
+  float T  = 8.0;
+  float u  = uTime/T;
+  float f1 = fract(u), f2 = fract(u + 0.5);
+  float k  = T*uDiskFlow*Om;
+  float a1 = ang0 - (f1 - 0.5)*k;
+  float a2 = ang0 - (f2 - 0.5)*k;
+  vec3 p1 = vec3(r*cos(a1), r*sin(a1), r*0.22)*0.45;
+  vec3 p2 = vec3(r*cos(a2), r*sin(a2), r*0.22)*0.45;
+  return mix(fbm(p1), fbm(p2), abs(2.0*f1 - 1.0));
+}
+
+/* ===================================================================================== */
+/*  Procedural starfield                                                                 */
+/* ===================================================================================== */
+void cubeUV(vec3 d, out vec2 uv, out float face){
+  vec3 ad = abs(d);
+  if(ad.x >= ad.y && ad.x >= ad.z){ face = (d.x>0.0)?0.0:1.0; uv = vec2(d.y,d.z)/ad.x; }
+  else if(ad.y >= ad.z)           { face = (d.y>0.0)?2.0:3.0; uv = vec2(d.x,d.z)/ad.y; }
+  else                            { face = (d.z>0.0)?4.0:5.0; uv = vec2(d.x,d.y)/ad.z; }
+}
+/* Fast stellar colour ramp (O..M spectral sequence). The disk uses the full Planck
+   integral above; stars use this tabulated approximation for performance.               */
+vec3 starTint(float t){
+  vec3 cool = vec3(1.00,0.44,0.20);
+  vec3 mid  = vec3(1.00,0.90,0.78);
+  vec3 hot  = vec3(0.66,0.77,1.00);
+  return mix(mix(cool, mid, smoothstep(0.0,0.52,t)), hot, smoothstep(0.45,1.0,t));
+}
+vec3 starLayer(vec3 dir, float dens, float occ, float amp, float angRad, float seed){
+  vec2 uv; float face;
+  cubeUV(dir, uv, face);
+  vec2 g  = uv*dens;
+  vec2 ci = floor(g), cf = fract(g);
+  /* Never let a star fall below the pixel solid angle, or it scintillates. Growing
+     it conserves flux (amplitude ~ 1/area), floored so faint stars stay visible.  */
+  float aR = max(angRad, 0.85*uPixAng);
+  amp *= clamp((angRad*angRad)/(aR*aR), 0.30, 1.0);
+  float rad = aR*dens;
+  float inv = 1.0/max(rad*rad, 1e-9);
+  vec3 c = vec3(0.0);
+  for(int j=-1;j<=1;j++){
+    for(int k=-1;k<=1;k++){
+      vec2 o = vec2(float(k), float(j));
+      vec3 hh = h33(vec3(ci+o, face*13.17 + seed));
+      if(hh.z > occ) continue;
+      vec2 dv = cf - (o + 0.12 + 0.76*hh.xy);
+      float d2 = dot(dv,dv)*inv;
+      if(d2 > 9.0) continue;
+      float mag  = pow(fract(hh.z*137.51), 5.0);
+      float temp = fract(hh.x*91.73 + hh.y*17.31);
+      float core = exp(-d2) + 0.22*exp(-0.16*d2);
+      c += starTint(temp)*core*mag;
+    }
+  }
+  return c*amp;
+}
+vec3 skyColor(vec3 dir, float gsh){
+  vec3 c = vec3(0.0);
+  if(uSkyOn > 0.5){
+    c += starLayer(dir,  46.0, 0.40, 3.40, 0.0026,  1.0);
+    c += starLayer(dir, 108.0, 0.28, 1.15, 0.0017, 37.0);
+    c += starLayer(dir, 240.0, 0.18, 0.42, 0.0011, 91.0);
+  }
+  if(uNebOn > 0.5){
+    /* faint galactic band: an extended source, so its surface brightness is a
+       relativistic invariant and it stretches rather than brightens under lensing. */
+    vec3 nrm = normalize(vec3(0.34,-0.86,0.38));
+    float band = exp(-pow(dot(dir,nrm)/0.30, 2.0));
+    float n = fbm(dir*3.1 + 11.0);
+    float n2 = fbm(dir*8.7 - 5.0);
+    c += band*(0.030*n*n + 0.016*n2)*vec3(0.42,0.55,1.00);
+    c += band*0.012*pow(n,3.0)*vec3(1.00,0.55,0.42);
+    c += 0.0035*vec3(0.30,0.42,0.75)*(0.4 + 0.6*fbm(dir*1.6));
+  }
+  /* Starlight falling into the observer's potential well is blueshifted: T_obs = g T,
+     I_obs = g^4 I.  The colour response is the linearised Wien displacement of a
+     mid-G spectrum — the full Planck integral is reserved for the disk (see above).  */
+  if(uSpecShift > 0.5){
+    float lg = clamp(log(max(gsh, 1.0e-3)), -1.0, 1.0);
+    c *= vec3(1.0 - 0.38*lg, 1.0, 1.0 + 0.48*lg);
+  }
+  float g2 = gsh*gsh;
+  return max(c, vec3(0.0))*uSkyBright*g2*g2;
+}
+
+/* ===================================================================================== */
+/*  KERR METRIC — Boyer-Lindquist coordinates (t, r, theta, phi)                         */
+/*                                                                                       */
+/*   Sigma = r^2 + a^2 cos^2(theta)                                                      */
+/*   Delta = r^2 - 2 M r + a^2                                                           */
+/*   A     = (r^2 + a^2)^2 - a^2 Delta sin^2(theta)                                      */
+/*                                                                                       */
+/*   g_tt   = -(1 - 2 M r / Sigma)                                                       */
+/*   g_tphi = -2 M a r sin^2(theta) / Sigma                                              */
+/*   g_phph = ( A / Sigma ) sin^2(theta)                                                 */
+/*   g_rr   = Sigma / Delta        g_thth = Sigma                                        */
+/*                                                                                       */
+/*   inverse:                                                                            */
+/*   g^tt   = -A/(Sigma Delta)     g^tphi = -2 M a r/(Sigma Delta)                       */
+/*   g^phph = (Delta - a^2 sin^2)/(Sigma Delta sin^2)                                    */
+/*   g^rr   = Delta/Sigma          g^thth = 1/Sigma                                      */
+/*                                                                                       */
+/*  The super-Hamiltonian H = 1/2 g^{mu nu} p_mu p_nu separates as                       */
+/*      2 Sigma H = -R(r)/Delta + T(theta) + Delta p_r^2 + p_theta^2  ==  0 (null)       */
+/*  with  R = (r^2+a^2)^2 E^2 - 4 M a r E L + a^2 L^2  and  T = a^2 sin^2 E^2 + L^2/sin^2*/
+/*  Energy E = -p_t and axial angular momentum L = p_phi are Killing constants.          */
+/* ===================================================================================== */
+vec4 kerrDeriv(vec4 y, float L, float M, float a, out float dph){
+  float th = y.y, pr = y.z, pth = y.w;
+  float s  = max(abs(sin(th)), 0.001);      // softened on the coordinate axis
+  float c  = cos(th);
+  float a2 = a*a;
+  /* keep every RK4 stage strictly outside the outer horizon so that Delta > 0 */
+  float rhp = M + sqrt(max(M*M - a2, 0.0));
+  float r  = max(y.x, rhp*1.0002);
+  float r2 = r*r;
+  float ra2 = r2 + a2;
+
+  float Sig = r2 + a2*c*c;
+  float Del = r2 - 2.0*M*r + a2;
+  Del = (Del >= 0.0) ? max(Del, 1.0e-5) : min(Del, -1.0e-5);
+
+  float R  = ra2*ra2 - 4.0*M*a*r*L + a2*L*L;     // E = 1
+  float T  = a2*s*s + L*L/(s*s);
+  float F  = -R/Del + T + Del*pr*pr + pth*pth;   // == 0 on shell; kept for drift control
+
+  float Rp = 4.0*r*ra2 - 4.0*M*a*L;              // dR/dr
+  float Dp = 2.0*r - 2.0*M;                      // dDelta/dr
+
+  float dFdr  = -Rp/Del + R*Dp/(Del*Del) + Dp*pr*pr;
+  float dFdth = 2.0*a2*s*c - 2.0*c*L*L/(s*s*s);
+
+  float iS  = 1.0/Sig;
+  float dHdr  = 0.5*iS*dFdr  - F*r*iS*iS;                 // dSigma/dr = 2r
+  float dHdth = 0.5*iS*dFdth + F*a2*c*s*iS*iS;            // dSigma/dtheta = -2 a^2 c s
+
+  /* Hamilton's equations, integrated BACKWARD in the affine parameter so that the ray
+     retraces the photon's past history from the observer to its source.               */
+  float dr   = -Del*iS*pr;
+  float dth  = -pth*iS;
+  dph        = -iS*((2.0*M*a*r - a2*L)/Del + L/(s*s));
+  float dpr  = clamp(dHdr,  -1.0e6, 1.0e6);
+  float dpth = clamp(dHdth, -1.0e6, 1.0e6);
+  return vec4(dr, dth, dpr, dpth);
+}
+
+/* ---- Keplerian circular-orbit emitter in the Kerr equatorial plane ------------------ */
+/*  Omega = sqrt(M) / ( r^{3/2} + a sqrt(M) )   (prograde)                               */
+/*  u^t   = 1 / sqrt( -(g_tt + 2 Omega g_tphi + Omega^2 g_phiphi) )                      */
+/*  g     = E_obs / E_emit = 1 / ( u^t (1 - Omega b) ),  b = L/E                         */
+vec3 diskEmission(float r, float ph, float L, float M, float a, float gcam, out float alpha){
+  float rin = uDiskInner;
+  float sM  = sqrt(M);
+  float Om  = sM/(pow(r,1.5) + a*sM);
+
+  float gtt = -(1.0 - 2.0*M/r);
+  float gtp = -2.0*M*a/r;
+  float gpp = r*r + a*a + 2.0*M*a*a/r;
+  float den = -(gtt + 2.0*Om*gtp + Om*Om*gpp);
+  if(den < 1.0e-5){ alpha = 0.0; return vec3(0.0); }
+  float ut  = inversesqrt(den);
+
+  float g = 1.0/(ut*(1.0 - Om*L));
+  g = clamp(g*gcam, 0.02, 14.0);
+  if(uBeaming < 0.5) g = 1.0;
+
+  /* Shakura-Sunyaev thin-disk flux profile  F ~ r^-3 (1 - sqrt(r_in/r)),  T ~ F^(1/4).
+     The bracket peaks at 0.056657 (r = 49/36 r_in), used here to normalise the peak.  */
+  float x    = rin/r;
+  float prof = max(x*x*x*(1.0 - sqrt(x)), 0.0)/0.056657;
+  float Tem  = uDiskTemp*pow(max(prof, 1.0e-8), 0.25);
+
+  float tex = max(mix(1.0, 0.35 + 1.35*swirlTex(r, ph, Om), uDiskTurb), 0.0);
+
+  float Tobs  = (uSpecShift > 0.5) ? Tem*g : Tem;
+  vec3  tint  = blackbodyRGB(Tobs);
+  float g2    = g*g;
+  float Iobs  = g2*g2*prof;                     // I_obs = g^4 I_emit  (Liouville)
+
+  float eIn  = smoothstep(0.0, 0.9, r - rin);
+  float eOut = 1.0 - smoothstep(uDiskOuter*0.72, uDiskOuter, r);
+  alpha = clamp(uDiskOpacity*eIn*eOut*(0.35 + 0.65*tex), 0.0, 1.0);
+  /* 0.30 places an unshifted (g = 1) peak-temperature annulus near the knee of the
+     ACES curve, so the +-g^4 beaming contrast stays inside the displayable range. */
+  return tint*Iobs*uDiskBright*tex*0.30;
+}
+
+/* ===================================================================================== */
+/*  Trace one past-directed null geodesic of the Kerr family                             */
+/* ===================================================================================== */
+vec3 traceKerr(vec3 dir){
+  float M  = uM;
+  float a  = (uMode == 1) ? uA : 0.0;          // Schwarzschild is the a -> 0 limit
+  float r0 = uCamR, th0 = uCamTheta, ph0 = uCamPhi;
+  float s0 = sin(th0), c0 = cos(th0);
+
+  /* coordinate triad at the observer */
+  vec3 er = vec3(s0*cos(ph0), s0*sin(ph0),  c0);
+  vec3 et = vec3(c0*cos(ph0), c0*sin(ph0), -s0);
+  vec3 ep = vec3(-sin(ph0),   cos(ph0),     0.0);
+
+  /* the physical photon arrives travelling along -dir */
+  vec3 n = -dir;
+  float nr = dot(n,er), nt = dot(n,et), np = dot(n,ep);
+
+  float a2  = a*a;
+  float Sig = r0*r0 + a2*c0*c0;
+  float Del = max(r0*r0 - 2.0*M*r0 + a2, 1.0e-5);
+  float A   = (r0*r0+a2)*(r0*r0+a2) - a2*Del*s0*s0;
+
+  /* Locally non-rotating (ZAMO) orthonormal tetrad; dual basis one-forms are
+       e^(t) = alpha dt
+       e^(r) = sqrt(Sigma/Delta) dr
+       e^(th)= sqrt(Sigma) dtheta
+       e^(ph)= sqrt(A/Sigma) sin(theta) ( dphi - omega dt )
+     with lapse alpha = sqrt(Sigma Delta / A) and frame dragging omega = 2 M a r / A.  */
+  float alpha = sqrt(Sig*Del/A);
+  float omega = 2.0*M*a*r0/A;
+  float sAS   = sqrt(A/Sig);
+
+  float pt  = -alpha - omega*sAS*s0*np;
+  float pr  = sqrt(Sig/Del)*nr;
+  float pth = sqrt(Sig)*nt;
+  float pph = sAS*s0*np;
+
+  float E = -pt;                      // conserved energy at infinity (E_local = 1)
+  if(E < 1.0e-4) E = 1.0e-4;
+  pr /= E; pth /= E; pph /= E;
+  float L = pph;                      // impact parameter b = L/E with E normalised to 1
+  float gcam = 1.0/E;                 // local-frame / infinity energy ratio
+
+  vec4  y  = vec4(r0, th0, pr, pth);
+  float ph = ph0;
+  vec3  acc = vec3(0.0);
+  float trans = 1.0;
+
+  float rh   = M + sqrt(max(M*M - a2, 0.0));     // outer event horizon r_+ = M + sqrt(M^2-a^2)
+  float rEsc = max(r0*1.22, 42.0*M);
+  bool escaped  = false;
+  bool captured = false;
+  vec3 escDir = vec3(0.0);
+
+  for(int i=0;i<MAXSTEPS;i++){
+    if(i >= uSteps) break;
+    float r = y.x;
+    if(!(r > 0.0)){ captured = true; break; }    // NaN / underflow guard
+    /* Boyer-Lindquist time freezes at r_+, so terminating marginally outside the
+       horizon is exact to the eye: the shadow edge is set by the photon sphere. */
+    if(r < rh*1.015){ captured = true; break; }
+
+    float dh = max(r - rh, 1.0e-3);
+    float h  = min(0.13*r + 0.02, 0.30*dh);
+    if(uDiskOn > 0.5 && r < uDiskOuter*1.45)
+      h *= mix(0.42, 1.0, smoothstep(0.0, 0.17, abs(cos(y.y))));
+    h *= uHScale;
+    /* Polar-axis control.  The 1/sin^2 centrifugal barrier in T(theta) makes the
+       theta equation stiff near the axis, and a step that overshoots the turning
+       point corrupts the ray.  Bound the step so that |dtheta| stays a fraction of
+       the angular distance to the nearest pole:  dtheta = h p_theta / Sigma .     */
+    float thd = min(y.y, PI - y.y);
+    float cth = cos(y.y), sth = max(abs(sin(y.y)), 1.0e-5);
+    float SigL = r*r + a2*cth*cth;
+    if(abs(y.w) > 1.0e-6)
+      h = min(h, 0.40*max(thd, 0.005)*SigL/abs(y.w));      // bound |dtheta|
+    /* ...and bound the momentum kick too, or a step can vault straight through the
+       turning point where p_theta -> 0 while the restoring term is largest.
+       sqC = sqrt(p_theta^2 + L^2/sin^2) is the conserved scale of the theta sector. */
+    float dpAcc = abs(cth)*L*L/(sth*sth*sth)/SigL;
+    if(dpAcc > 1.0e-9)
+      h = min(h, 0.25*sqrt(y.w*y.w + L*L/(sth*sth))/dpAcc);
+    h = max(h, 5.0e-4);
+
+    float d1,d2,d3,d4;
+    vec4 k1 = kerrDeriv(y,                 L, M, a, d1);
+    vec4 k2 = kerrDeriv(y + (0.5*h)*k1,    L, M, a, d2);
+    vec4 k3 = kerrDeriv(y + (0.5*h)*k2,    L, M, a, d3);
+    vec4 k4 = kerrDeriv(y +       h*k3,    L, M, a, d4);
+    vec4  yn  = y  + (h/6.0)*(k1 + 2.0*k2 + 2.0*k3 + k4);
+    float phn = ph + (h/6.0)*(d1 + 2.0*d2 + 2.0*d3 + d4);
+
+    /* --- equatorial-plane crossing: geometrically thin accretion disk --- */
+    if(uDiskOn > 0.5){
+      float w0 = cos(y.y), w1 = cos(yn.y);
+      if(w0*w1 < 0.0){
+        float f  = w0/(w0 - w1);
+        float rc = mix(y.x, yn.x, f);
+        float pc = mix(ph,  phn, f);
+        if(rc > uDiskInner && rc < uDiskOuter){
+          float al;
+          vec3 em = diskEmission(rc, pc, L, M, a, gcam, al);
+          acc   += trans*al*em;
+          trans *= (1.0 - al);
+          if(trans < 0.006) break;
+        }
+      }
+    }
+
+    y = yn; ph = phn;
+
+    /* Boyer-Lindquist charts are singular on the polar axis: reflect through it.
+       theta -> -theta with phi -> phi + pi and p_theta -> -p_theta leaves the
+       Cartesian embedding continuous.                                            */
+    if(y.y < 0.0)      { y.y = -y.y;         ph += PI; y.w = -y.w; }
+    else if(y.y > PI)  { y.y = 2.0*PI - y.y; ph += PI; y.w = -y.w; }
+    y.y = clamp(y.y, 1.0e-5, PI - 1.0e-5);
+
+    if(y.x > rEsc){ escaped = true; break; }
+  }
+
+  if(trans > 0.006 && !captured){
+    /* Asymptotic sky direction from the ANALYTIC tangent, never from a finite chord:
+       the chord depends on where the last step happened to land, which differs
+       discontinuously between neighbouring pixels and shreds the starfield.
+         v = rdot e_r + r thetadot e_theta + r sin(theta) phidot e_phi              */
+    float rE = y.x, thE = y.y;
+    float ss = sin(thE), cc = cos(thE);
+    float SigE = rE*rE + a2*cc*cc;
+    float DelE = max(rE*rE - 2.0*M*rE + a2, 1.0e-5);
+    /* The azimuthal component r sin(theta) dphi/dlambda = -(r/Sigma)[ ... + L/sin ]
+       must use the TRUE sine: near the axis L and sin(theta) vanish together and
+       their ratio is finite, so the softened sine used inside the integrator would
+       bias exactly the pixels lying along the projected spin axis.               */
+    float azim = -(rE/SigE)*((2.0*M*a*rE - a2*L)*ss/DelE + L/ss);
+    vec3 Er = vec3(ss*cos(ph), ss*sin(ph),  cc);
+    vec3 Et = vec3(cc*cos(ph), cc*sin(ph), -ss);
+    vec3 Ep = vec3(-sin(ph),   cos(ph),     0.0);
+    vec3 v  = (-DelE/SigE*y.z)*Er + (-rE*y.w/SigE)*Et + azim*Ep;
+    if(dot(v,v) > 1.0e-14){
+      /* If the step budget ran out the ray never resolved; fade it out inside the
+         photon sphere instead of faking a hard shadow edge. */
+      float fade = escaped ? 1.0 : smoothstep(2.6*M, 7.0*M, y.x);
+      acc += trans*fade*skyColor(normalize(v), gcam);
+    }
+  }
+  return acc;
+}
+
+/* ===================================================================================== */
+/*  BINARY MODE — superposed isotropic-Schwarzschild optical media                       */
+/*                                                                                       */
+/*  A static metric  ds^2 = -A dt^2 + B delta_ij dx^i dx^j  makes null geodesics obey    */
+/*  Fermat's principle with refractive index n = sqrt(B/A).  For Schwarzschild in         */
+/*  isotropic coordinates (rho = (r - M + sqrt(r^2 - 2Mr))/2):                            */
+/*      A = ((1 - M/2rho)/(1 + M/2rho))^2 ,  B = (1 + M/2rho)^4                          */
+/*      =>  n(rho) = (1 + M/2rho)^3 / (1 - M/2rho)      [exact for one body]             */
+/*  Two bodies are combined by linear superposition of (n - 1), which reproduces the      */
+/*  correct 4M/b deflection of each body at leading post-Newtonian order.  Retardation    */
+/*  and gravitomagnetic (velocity) terms are neglected — this is the approximation.       */
+/*                                                                                       */
+/*  Rays follow the eikonal equations   dx/ds = p/n ,  dp/ds = grad n ,  |p| = n .        */
+/* ===================================================================================== */
+float opticalIndex(vec3 x, out vec3 grad){
+  float n = 1.0;
+  grad = vec3(0.0);
+
+  vec3  d1 = x - uBH1;
+  float r1 = max(length(d1), 0.5*uM1 + 1.0e-4);
+  float m1 = min(uM1/(2.0*r1), 0.93);
+  float o1 = 1.0 + m1, u1 = 1.0 - m1;
+  n += (o1*o1*o1)/u1 - 1.0;
+  grad += (o1*o1*(4.0 - 2.0*m1)/(u1*u1))*(-uM1/(2.0*r1*r1))*(d1/r1);
+
+  if(uM2 > 1.0e-4){
+    vec3  d2 = x - uBH2;
+    float r2 = max(length(d2), 0.5*uM2 + 1.0e-4);
+    float m2 = min(uM2/(2.0*r2), 0.93);
+    float o2 = 1.0 + m2, u2 = 1.0 - m2;
+    n += (o2*o2*o2)/u2 - 1.0;
+    grad += (o2*o2*(4.0 - 2.0*m2)/(u2*u2))*(-uM2/(2.0*r2*r2))*(d2/r2);
+  }
+  return n;
+}
+
+/* Circumbinary disk emission, weak-field redshift model:
+     g = sqrt(1 - 3 M_tot/r) / (1 - beta . n_obs)
+   The numerator is the exact combination of gravitational redshift and the time
+   dilation of a circular geodesic; the denominator is the classical Doppler term. */
+vec3 binDisk(vec3 pos, vec3 rayDir, float rin, out float alpha){
+  float Mt = uM1 + uM2;
+  float r  = length(pos.xy);
+  float v  = min(sqrt(Mt/max(r,1.0e-3)), 0.92);
+  vec3  bh = v*normalize(vec3(-pos.y, pos.x, 0.0));      // prograde circular flow
+  vec3  toObs = -normalize(rayDir);                       // backward ray recedes from observer
+  float dop = 1.0/max(1.0 - dot(bh, toObs), 0.06);
+  float grv = sqrt(max(1.0 - 3.0*Mt/max(r,1.0e-3), 0.02));
+  float g   = clamp(grv*dop, 0.04, 12.0);
+  if(uBeaming < 0.5) g = 1.0;
+
+  float x    = rin/r;
+  float prof = max(x*x*x*(1.0 - sqrt(x)), 0.0)/0.056657;
+  float Tem  = uDiskTemp*pow(max(prof, 1.0e-8), 0.25);
+
+  float Om   = sqrt(Mt/max(r*r*r, 1.0e-6));
+  float tex  = max(mix(1.0, 0.35 + 1.35*swirlTex(r, atan(pos.y, pos.x), Om), uDiskTurb), 0.0);
+
+  float Tobs = (uSpecShift > 0.5) ? Tem*g : Tem;
+  vec3  tint = blackbodyRGB(Tobs);
+  float g2   = g*g;
+
+  float eIn  = smoothstep(0.0, 1.4, r - rin);
+  float eOut = 1.0 - smoothstep(uDiskOuter*0.72, uDiskOuter, r);
+  alpha = clamp(uDiskOpacity*eIn*eOut*(0.35 + 0.65*tex), 0.0, 1.0);
+  return tint*g2*g2*prof*uDiskBright*tex*0.30;
+}
+
+vec3 traceBinary(vec3 dir){
+  vec3 x = uCamPos;
+  vec3 g0;
+  vec3 p = opticalIndex(x, g0)*dir;
+
+  float rEsc = max(length(uCamPos)*1.25, 60.0);
+  float rin  = uDiskInner;
+  vec3  acc  = vec3(0.0);
+  float trans = 1.0;
+  bool  escaped = false;
+  float minR = 1.0e9;
+
+  for(int i=0;i<MAXSTEPS;i++){
+    if(i >= uSteps) break;
+
+    float d1 = length(x - uBH1);
+    float d2 = (uM2 > 1.0e-4) ? length(x - uBH2) : 1.0e9;
+    minR = min(minR, min(d1,d2));
+    if(d1 < 0.62*uM1) break;                      // captured (isotropic horizon rho = M/2)
+    if(uM2 > 1.0e-4 && d2 < 0.62*uM2) break;
+
+    float near = min(d1, d2);
+    float h = clamp(0.11*near, 0.02, 1.6);
+    if(uDiskOn > 0.5 && length(x.xy) < uDiskOuter*1.5)
+      h *= mix(0.28, 1.0, smoothstep(0.0, 0.55, abs(x.z)));
+    h = max(h*uHScale, 3.0e-3);
+
+    /* RK4 on ( x , p ) with  dx/ds = p/n(x) ,  dp/ds = grad n(x) */
+    vec3 ga,gb,gc,gd;
+    float na = opticalIndex(x, ga);                        vec3 ka = p/na,               la = ga;
+    float nb = opticalIndex(x + 0.5*h*ka, gb);             vec3 kb = (p+0.5*h*la)/nb,    lb = gb;
+    float nc = opticalIndex(x + 0.5*h*kb, gc);             vec3 kc = (p+0.5*h*lb)/nc,    lc = gc;
+    float nd = opticalIndex(x +     h*kc, gd);             vec3 kd = (p+    h*lc)/nd,    ld = gd;
+    vec3 xn = x + (h/6.0)*(ka + 2.0*kb + 2.0*kc + kd);
+    vec3 pn = p + (h/6.0)*(la + 2.0*lb + 2.0*lc + ld);
+
+    if(uDiskOn > 0.5 && x.z*xn.z < 0.0){
+      float f = x.z/(x.z - xn.z);
+      vec3  hp = mix(x, xn, f);
+      float rr = length(hp.xy);
+      if(rr > rin && rr < uDiskOuter){
+        float al;
+        vec3 em = binDisk(hp, normalize(xn-x), rin, al);
+        acc   += trans*al*em;
+        trans *= (1.0 - al);
+        if(trans < 0.006) break;
+      }
+    }
+
+    x = xn; p = pn;
+
+    if(length(x) > rEsc){
+      escaped = true;
+      break;
+    }
+  }
+
+  /* merger / ringdown luminosity shell (visualisation of the quasi-normal ringing) */
+  if(uFlash > 0.0){
+    float w = 2.2;
+    float shell = exp(-pow((minR - uFlashR)/w, 2.0));
+    acc += uFlash*shell*vec3(0.55,0.72,1.0)*trans;
+  }
+
+  if(escaped && trans > 0.006) acc += trans*skyColor(normalize(p), 1.0);
+  return acc;
+}
+
+/* ===================================================================================== */
+vec2 aaOffset(int s){
+  if(s == 0) return vec2(-0.125,-0.375);
+  if(s == 1) return vec2( 0.375,-0.125);
+  if(s == 2) return vec2(-0.375, 0.125);
+  return vec2(0.125, 0.375);
+}
+
+void main(){
+  vec3 col = vec3(0.0);
+  float inv = 1.0/float(uAA);
+  for(int s=0;s<4;s++){
+    if(s >= uAA) break;
+    vec2 off = (uAA < 2) ? vec2(0.0) : aaOffset(s);
+    /* normalised device coords with q.y in [-1,1], so uTanHalfFov = tan(FOV/2)
+       maps the vertical edge of the frame to exactly half the field of view */
+    vec2 q = (gl_FragCoord.xy + off - 0.5*uRes)/(0.5*uRes.y);
+    vec3 dir = normalize(uCamFwd + (q.x*uTanHalfFov)*uCamRight + (q.y*uTanHalfFov)*uCamUp);
+    col += (uMode == 2) ? traceBinary(dir) : traceKerr(dir);
+  }
+  col *= inv*uExposure;
+  col = max(col, vec3(0.0));
+  /* HDR is stored in an 8-bit target through a reversible Reinhard encoding. */
+  outColor = vec4(col/(1.0 + col), 1.0);
+}
+`;
+
+/* ===================================================================================== */
+/*  POST FRAGMENT SHADER — bloom, ACES filmic tone map, vignette                          */
+/* ===================================================================================== */
+const POST = FS_HEAD + `
+VARY vec2 vUV;
+uniform sampler2D uTex;
+uniform vec2  uTexel;
+uniform float uBloom;
+uniform float uBloomR;
+
+vec3 decodeHDR(vec3 c){ c = min(c, vec3(0.9975)); return c/(1.0 - c); }
+
+vec3 acesFilm(vec3 x){
+  const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+  return clamp((x*(a*x + b))/(x*(c*x + d) + e), 0.0, 1.0);
+}
+
+void main(){
+  vec3 base = decodeHDR(TEX(uTex, vUV).rgb);
+  vec3 bl = vec3(0.0);
+  if(uBloom > 0.001){
+    float wsum = 0.0;
+    for(int i=0;i<24;i++){
+      float fi = float(i);
+      float ang = fi*2.39996323;                       // golden-angle spiral
+      float rad = sqrt((fi + 0.5)/24.0)*uBloomR;
+      vec2 o = vec2(cos(ang), sin(ang))*rad*uTexel;
+      vec3 s = decodeHDR(TEX(uTex, clamp(vUV + o, vec2(0.001), vec2(0.999))).rgb);
+      float w = exp(-2.0*rad*rad/(uBloomR*uBloomR + 1e-6));
+      s = max(s - 0.55, vec3(0.0));                    // soft luminance threshold
+      bl += s*w; wsum += w;
+    }
+    bl /= max(wsum, 1e-5);
+  }
+  vec3 col = base + bl*uBloom;
+  col = acesFilm(col);
+  col = pow(col, vec3(1.0/2.2));
+  vec2 v = vUV - 0.5;
+  col *= 1.0 - 0.34*dot(v,v)*1.6;
+  outColor = vec4(col, 1.0);
+}
+`;
+
+/* ===================================================================================== */
+/*  GL plumbing                                                                          */
+/* ===================================================================================== */
+function compile(type, src){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(sh);
+    const lines = src.split('\n').map((l,i)=>String(i+1).padStart(4)+' | '+l).join('\n');
+    fatal('Shader compile error:\n' + log + '\n\n' + lines);
+  }
+  return sh;
+}
+function link(vsSrc, fsSrc){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.bindAttribLocation(p, 0, 'aPos');
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) fatal('Program link error:\n' + gl.getProgramInfoLog(p));
+  return p;
+}
+const progMain = link(VERT, FRAG);
+const progPost = link(VERT, POST);
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+/* uniform location cache */
+function locs(p, names){ const o = {}; for(const n of names) o[n] = gl.getUniformLocation(p, n); return o; }
+const UM = locs(progMain, ['uRes','uTime','uMode','uSteps','uAA','uHScale','uExposure',
+  'uCamPos','uCamRight','uCamUp','uCamFwd','uTanHalfFov','uCamR','uCamTheta','uCamPhi','uPixAng',
+  'uM','uA','uDiskOn','uDiskInner','uDiskOuter','uDiskTemp','uDiskOpacity','uDiskBright',
+  'uDiskTurb','uDiskFlow','uBeaming','uSpecShift','uSkyOn','uNebOn','uSkyBright',
+  'uBH1','uBH2','uM1','uM2','uFlash','uFlashR']);
+const UP = locs(progPost, ['uTex','uTexel','uBloom','uBloomR']);
+
+/* offscreen HDR target */
+let fbo = gl.createFramebuffer(), fboTex = gl.createTexture(), fboW = 0, fboH = 0;
+function resizeFBO(w, h){
+  if(w === fboW && h === fboH) return;
+  fboW = w; fboH = h;
+  gl.bindTexture(gl.TEXTURE_2D, fboTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fatal('Incomplete framebuffer.');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ===================================================================================== */
+/*  Simulation state                                                                     */
+/* ===================================================================================== */
+const P = {
+  mode:0, M:1.0, a:0.85, q:0.7, sep:14, rate:1,
+  dist:34, incl:84, azim:0, fov:42,
+  diskOn:1, dout:18, temp:6800, dens:0.85, dbri:1.6, turb:0.55, flow:40,
+  beam:1, shift:1, skyOn:1, nebOn:1, sky:1,
+  steps:220, hs:1.0, rs:0.80, exposure:1.0, bloom:0.7, aa:1
+};
+
+/* Kerr ISCO (Bardeen, Press & Teukolsky 1972).
+   r_isco = M [ 3 + Z2 -+ sqrt((3-Z1)(3+Z1+2 Z2)) ] — upper sign prograde (astar > 0). */
+function iscoRadius(M, astar){
+  const a = Math.min(Math.abs(astar), 0.99999);
+  const Z1 = 1 + Math.cbrt(1 - a*a)*(Math.cbrt(1 + a) + Math.cbrt(1 - a));
+  const Z2 = Math.sqrt(3*a*a + Z1*Z1);
+  const s  = (astar >= 0) ? -1 : 1;
+  return M*(3 + Z2 + s*Math.sqrt(Math.max((3 - Z1)*(3 + Z1 + 2*Z2), 0)));
+}
+
+/* Wall-clock -> coordinate-time mapping for the inspiral, in units of M per second
+   at rate 1. Chosen so a typical a0 = 14 M binary coalesces in roughly ten seconds. */
+const TIME_SCALE = 250;
+/* Ringdown clock, M per second — slow enough that the quasi-normal ringing is visible. */
+const RING_SCALE = 6;
+
+/* binary inspiral state */
+const BIN = {
+  playing:false, sep:14, sep0:14, phase:0, t:0,
+  merged:false, ringT:0, Mf:1, flash:0, flashR:0
+};
+function resetBinary(){
+  BIN.playing = false; BIN.sep = P.sep; BIN.sep0 = P.sep; BIN.phase = 0; BIN.t = 0;
+  BIN.merged = false; BIN.ringT = 0; BIN.flash = 0; BIN.flashR = 0;
+  document.getElementById('b_play').innerHTML = '&#9654;&nbsp; PLAY INSPIRAL';
+}
+
+/* ===================================================================================== */
+/*  UI wiring                                                                            */
+/* ===================================================================================== */
+const $ = id => document.getElementById(id);
+function setRangeFill(el){
+  const p = (el.value - el.min)/(el.max - el.min)*100;
+  el.style.setProperty('--p', p + '%');
+}
+function bindRange(id, key, fmt, after){
+  const el = $('s_' + id), out = $('v_' + id);
+  const upd = () => {
+    P[key] = parseFloat(el.value);
+    out.textContent = fmt(P[key]);
+    setRangeFill(el);
+    if(after) after();
+  };
+  el.addEventListener('input', upd);
+  el.__upd = upd;
+  upd();
+  return el;
+}
+function bindChk(id, key){
+  const el = $('c_' + id);
+  const upd = () => { P[key] = el.checked ? 1 : 0; };
+  el.addEventListener('change', upd); upd(); return el;
+}
+
+const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
+const sMass = bindRange('mass','M', f3, ()=>refreshReadout());
+const sSpin = bindRange('spin','a', v => f3(v), ()=>refreshReadout());
+const sQ    = bindRange('q','q',    v => f2(v), ()=>refreshReadout());
+const sSep  = bindRange('sep','sep',v => f1(v) + ' M', ()=>{ if(!BIN.playing && !BIN.merged){ BIN.sep = P.sep; BIN.sep0 = P.sep; } refreshReadout(); });
+const sRate = bindRange('rate','rate', v => f2(v) + '×');
+const sDist = bindRange('dist','dist', v => f1(v) + ' M');
+const sIncl = bindRange('incl','incl', v => f1(v) + '°');
+const sAzim = bindRange('azim','azim', v => f1(v) + '°');
+const sFov  = bindRange('fov','fov',  v => f1(v) + '°');
+const sDout = bindRange('dout','dout',v => f1(v) + ' M');
+const sTemp = bindRange('temp','temp',v => Math.round(v).toLocaleString() + ' K');
+const sDens = bindRange('dens','dens',f2);
+const sDbri = bindRange('dbri','dbri',f2);
+const sTurb = bindRange('turb','turb',f2);
+const sFlow = bindRange('flow','flow',v => f1(v) + ' M/s');
+const sSky  = bindRange('sky','sky',  f2);
+const sSteps= bindRange('steps','steps', v => String(Math.round(v)));
+const sHs   = bindRange('hs','hs',    f2);
+const sRs   = bindRange('rs','rs',    v => Math.round(v*100) + ' %');
+const sExp  = bindRange('exp','exposure', f2);
+const sBloom= bindRange('bloom','bloom',  f2);
+
+bindChk('disk','diskOn'); bindChk('beam','beam'); bindChk('shift','shift');
+bindChk('sky','skyOn');   bindChk('neb','nebOn');
+$('c_aa').addEventListener('change', e => { P.aa = e.target.checked ? 4 : 1; });
+
+/* mode tabs */
+const tabs = $('tabs');
+function applyModeVisibility(){
+  document.querySelectorAll('[data-mode]').forEach(el => {
+    if(el.parentElement === tabs) return;
+    const list = el.getAttribute('data-mode').split(',');
+    el.style.display = list.indexOf(String(P.mode)) >= 0 ? '' : 'none';
+  });
+  [...tabs.children].forEach(b => b.classList.toggle('on', +b.dataset.mode === P.mode));
+}
+tabs.addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const prev = P.mode;
+  P.mode = +b.dataset.mode;
+  if(P.mode === 2 && prev !== 2){
+    /* Frame the whole binary. The circumbinary cavity is ~2x the separation, so a
+       disk wide enough to be physical would swallow the field at any distance where
+       the (much smaller) shadows are still resolved — start with it off. */
+    resetBinary();
+    sDist.value = Math.min(90, Math.max(P.dist, 4.6*P.sep)); sDist.__upd();
+    sIncl.value = 62; sIncl.__upd();
+    $('c_disk').checked = false; $('c_disk').dispatchEvent(new Event('change'));
+  } else if(P.mode !== 2 && prev === 2){
+    sDist.value = 34; sDist.__upd();
+    sIncl.value = 84; sIncl.__upd();
+    $('c_disk').checked = true;  $('c_disk').dispatchEvent(new Event('change'));
+  }
+  applyModeVisibility(); refreshReadout();
+});
+/* the spin row is Kerr-only; give the shared rows an explicit list */
+$('s_spin').closest('.row').setAttribute('data-mode','1');
+applyModeVisibility();
+
+$('b_play').addEventListener('click', () => {
+  if(BIN.merged) resetBinary();
+  BIN.playing = !BIN.playing;
+  $('b_play').innerHTML = BIN.playing ? '&#10073;&#10073;&nbsp; PAUSE' : '&#9654;&nbsp; PLAY INSPIRAL';
+});
+$('b_reset').addEventListener('click', resetBinary);
+
+$('ui-head').addEventListener('click', () => $('ui').classList.toggle('collapsed'));
+addEventListener('keydown', e => {
+  if(e.key === 'h' || e.key === 'H'){ $('ui').classList.toggle('collapsed'); }
+});
+
+/* ---------- pointer navigation ---------- */
+let drag = null;
+CVS.addEventListener('pointerdown', e => {
+  drag = {x:e.clientX, y:e.clientY, incl:P.incl, azim:P.azim, fov:P.fov, shift:e.shiftKey};
+  CVS.setPointerCapture(e.pointerId); CVS.classList.add('drag');
+});
+CVS.addEventListener('pointermove', e => {
+  if(!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if(drag.shift){
+    sFov.value = Math.max(12, Math.min(95, drag.fov + dy*0.12)); sFov.__upd();
+  } else {
+    let az = drag.azim - dx*0.28;
+    az = ((az + 180) % 360 + 360) % 360 - 180;
+    sAzim.value = az; sAzim.__upd();
+    sIncl.value = Math.max(1, Math.min(179, drag.incl + dy*0.22)); sIncl.__upd();
+  }
+});
+const endDrag = () => { drag = null; CVS.classList.remove('drag'); };
+CVS.addEventListener('pointerup', endDrag);
+CVS.addEventListener('pointercancel', endDrag);
+CVS.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = Math.exp(e.deltaY*0.0011);
+  sDist.value = Math.max(3.2, Math.min(90, P.dist*f)); sDist.__upd();
+}, {passive:false});
+
+/* ===================================================================================== */
+/*  Readout                                                                              */
+/* ===================================================================================== */
+function refreshReadout(){
+  const M = P.M;
+  let html = '';
+  if(P.mode === 2){
+    const Mt = M, m1 = Mt/(1 + P.q), m2 = Mt*P.q/(1 + P.q);
+    const a = BIN.merged ? 0 : BIN.sep*M;
+    const Om = a > 0 ? Math.sqrt(Mt/(a*a*a)) : 0;
+    /* Peters (1964) coalescence time for a circular orbit: t = (5/256) a^4/(m1 m2 M) */
+    const tc = a > 0 ? (5/256)*Math.pow(a,4)/(m1*m2*Mt) : 0;
+    const wR = 0.5537/BIN.Mf;
+    html =
+      `<span class="k">m&#8321; / m&#8322;</span> <b>${m1.toFixed(3)}</b> / <b>${m2.toFixed(3)}</b><br>` +
+      `<span class="k">r&#8330;(1) , r&#8330;(2)</span> <b>${(2*m1).toFixed(3)}</b> , <b>${(2*m2).toFixed(3)}</b><br>` +
+      `<span class="k">separation</span> <b>${(a/M).toFixed(2)} M</b><br>` +
+      `<span class="k">&Omega;<sub>orb</sub></span> <b>${Om.toExponential(3)} /M</b>` +
+      `&nbsp;<span class="k">f<sub>GW</sub></span> <b>${(Om/Math.PI).toExponential(2)}</b><br>` +
+      (BIN.merged
+        ? `<span class="k">&omega;<sub>QNM</sub> (l=m=2)</span> <b>${wR.toFixed(4)} /M</b><br>` +
+          `<span class="k">t &minus; t<sub>merge</sub></span> <b>${BIN.ringT.toFixed(0)} M</b><br>`
+        : `<span class="k">t<sub>coalesce</sub></span> <b>${tc.toFixed(0)} M</b>` +
+          `&nbsp;<span class="k">&asymp;</span> <b>${(tc/(TIME_SCALE*P.rate)).toFixed(1)} s</b><br>` +
+          `<span class="k">elapsed</span> <b>${BIN.t.toFixed(0)} M</b><br>`) +
+      `<span class="k">state</span> <b>${BIN.merged ? 'RINGDOWN &nbsp;M<sub>f</sub> = '+BIN.Mf.toFixed(3) : (BIN.playing ? 'INSPIRALLING' : 'STATIC')}</b>`;
+  } else {
+    const a = (P.mode === 1) ? P.a*M : 0;
+    const as = a/M;
+    const rh = M + Math.sqrt(Math.max(M*M - a*a, 0));
+    const rc = M - Math.sqrt(Math.max(M*M - a*a, 0));
+    const ri = iscoRadius(M, as);
+    const rr = iscoRadius(M, -as);   // retrograde ISCO
+    const rph = 2*M*(1 + Math.cos((2/3)*Math.acos(Math.min(1, Math.max(-1, -as)))));   // prograde photon orbit
+    const rpr = 2*M*(1 + Math.cos((2/3)*Math.acos(Math.min(1, Math.max(-1,  as)))));   // retrograde
+    const bcrit = 3*Math.sqrt(3)*M;
+    const vISCO = 1/Math.sqrt(Math.max(ri/M - 2, 0.01));
+    const Tisco = 2*Math.PI*(Math.pow(ri, 1.5) + a*Math.sqrt(M))/Math.sqrt(M);   // coordinate period
+    html =
+      `<span class="k">horizon r&#8330; / r&#8331;</span> <b>${(rh/M).toFixed(4)}</b> / <b>${(rc/M).toFixed(4)} M</b><br>` +
+      `<span class="k">ergosphere (eq.)</span> <b>2.0000 M</b><br>` +
+      `<span class="k">ISCO pro / retro</span> <b>${(ri/M).toFixed(3)}</b> / <b>${(rr/M).toFixed(3)} M</b><br>` +
+      `<span class="k">photon orbit pro/ret</span> <b>${(rph/M).toFixed(3)}</b> / <b>${(rpr/M).toFixed(3)} M</b><br>` +
+      `<span class="k">shadow b<sub>crit</sub> (a=0)</span> <b>${(bcrit/M).toFixed(4)} M</b><br>` +
+      `<span class="k">v<sub>orb</sub>(ISCO), local</span> <b>${vISCO.toFixed(3)} c</b> <span class="k">(Schw.)</span><br>` +
+      `<span class="k">P<sub>orb</sub>(ISCO)</span> <b>${(Tisco/M).toFixed(2)} M</b><br>` +
+      `<span class="k">r<sub>g</sub> = GM/c&sup2;</span> <b>${(1.4766*M).toFixed(4)} km</b> <span class="k">per M&#8857;</span>`;
+  }
+  $('readout').innerHTML = html;
+}
+refreshReadout();
+
+/* ===================================================================================== */
+/*  Render loop                                                                          */
+/* ===================================================================================== */
+let last = performance.now(), fpsAcc = 0, fpsN = 0, simT = 0, roTick = 0;
+
+function step(now){
+  const dtms = Math.min(now - last, 100); last = now;
+  const dt = dtms*0.001;
+  fpsAcc += dtms; fpsN++;
+  if(fpsAcc > 400){ $('fps').textContent = (1000*fpsN/fpsAcc).toFixed(0) + ' fps'; fpsAcc = 0; fpsN = 0; }
+
+  simT += dt;
+
+  /* ---- canvas sizing ---- */
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const cw = Math.max(2, Math.floor(innerWidth*dpr)), ch = Math.max(2, Math.floor(innerHeight*dpr));
+  if(CVS.width !== cw || CVS.height !== ch){ CVS.width = cw; CVS.height = ch; }
+  const rw = Math.max(2, Math.floor(cw*P.rs)), rh2 = Math.max(2, Math.floor(ch*P.rs));
+  resizeFBO(rw, rh2);
+
+  /* ---- binary inspiral integration (Peters 1964, quadrupole radiation reaction) ---- */
+  const Mt = P.M, m1 = Mt/(1 + P.q), m2 = Mt*P.q/(1 + P.q);
+  let bh1 = [0,0,0], bh2 = [0,0,0], mm1 = Mt, mm2 = 0;
+  if(P.mode === 2){
+    if(BIN.playing && !BIN.merged){
+      /* da/dt = -(64/5) m1 m2 (m1+m2) / a^3   in G = c = 1 */
+      const aMerge = 3.0*Mt;                               // light-ring scale: plunge & merge
+      let sub = 24, tau = dt*P.rate*TIME_SCALE/sub;
+      for(let k=0;k<sub;k++){
+        const a = BIN.sep*Mt;
+        const da = -(64/5)*m1*m2*Mt/Math.max(a*a*a, 1e-6);
+        BIN.sep = Math.max(0.2, (a + da*tau)/Mt);
+        BIN.phase += Math.sqrt(Mt/Math.max(Math.pow(BIN.sep*Mt,3), 1e-9))*tau;
+        BIN.t += tau;
+        if(BIN.sep*Mt <= aMerge) break;
+      }
+      if(BIN.sep*Mt <= aMerge){
+        BIN.merged = true; BIN.ringT = 0;
+        BIN.Mf = 0.95*Mt;                                  // ~5% radiated as gravitational waves
+        BIN.flash = 26.0; BIN.flashR = 2.0*Mt;
+      }
+      sSep.value = Math.max(2.5, Math.min(45, BIN.sep)); sSep.__upd();
+    }
+    if(BIN.merged){
+      /* The ringdown decays in ~11 M while the inspiral spans thousands of M, so no
+         single clock shows both. Time is deliberately slowed here — a presentation
+         choice, flagged as such; the mode frequency and damping below are physical. */
+      BIN.ringT += dt*RING_SCALE;
+      /* l = m = 2 fundamental quasi-normal mode of a Kerr remnant with a_f ~ 0.686:
+         omega_R ~ 0.5537/M_f , quality Q ~ 3.3  =>  damping time tau = 2Q/omega_R      */
+      const wR = 0.5537/BIN.Mf, tauQ = 2*3.3/wR;
+      const env = Math.exp(-BIN.ringT/tauQ);
+      BIN.flashR = 2.0*BIN.Mf + BIN.ringT;                 // wavefront expands at c
+      BIN.flash = 30.0*env*(0.55 + 0.45*Math.cos(wR*BIN.ringT))
+                       /Math.max(BIN.flashR/(2.0*BIN.Mf), 1.0);
+      mm1 = BIN.Mf*(1 + 0.06*env*Math.cos(wR*BIN.ringT));  // ringing horizon distortion
+      mm2 = 0;
+      bh1 = [0,0,0];
+    } else {
+      const a = BIN.sep*Mt;
+      const r1 = a*m2/Mt, r2 = a*m1/Mt;
+      const cp = Math.cos(BIN.phase), sp = Math.sin(BIN.phase);
+      bh1 = [ r1*cp,  r1*sp, 0];
+      bh2 = [-r2*cp, -r2*sp, 0];
+      mm1 = m1; mm2 = m2;
+      BIN.flash *= Math.exp(-dt*6);
+    }
+    if((BIN.playing || BIN.merged) && (roTick = (roTick + 1) % 6) === 0) refreshReadout();
+  }
+
+  /* ---- observer ---- */
+  const th = P.incl*Math.PI/180, ph = P.azim*Math.PI/180;
+  const r0 = P.dist*P.M;
+  const st = Math.sin(th), ct = Math.cos(th);
+  const pos = [r0*st*Math.cos(ph), r0*st*Math.sin(ph), r0*ct];
+  const fwd = [-pos[0]/r0, -pos[1]/r0, -pos[2]/r0];
+  let upRef = [0,0,1];
+  if(Math.abs(fwd[2]) > 0.999) upRef = [0,1,0];
+  let right = [ fwd[1]*upRef[2] - fwd[2]*upRef[1],
+                fwd[2]*upRef[0] - fwd[0]*upRef[2],
+                fwd[0]*upRef[1] - fwd[1]*upRef[0] ];
+  let rn = Math.hypot(right[0],right[1],right[2]); right = right.map(v => v/rn);
+  const up = [ right[1]*fwd[2] - right[2]*fwd[1],
+               right[2]*fwd[0] - right[0]*fwd[2],
+               right[0]*fwd[1] - right[1]*fwd[0] ];
+
+  /* ---- disk geometry ---- */
+  const spin = (P.mode === 1) ? P.a*P.M : 0;
+  let rIn, rOut;
+  if(P.mode === 2){
+    /* Circumbinary disk: the binary torque clears a cavity of roughly twice the
+       orbital separation. The cavity is set on the disk's viscous timescale, which
+       is far longer than the inspiral, so it stays pinned to the initial separation
+       rather than collapsing in step with the binary. */
+    rIn  = 2.0*BIN.sep0*P.M;
+    rOut = rIn*(1.15 + P.dout/40);
+  } else {
+    rIn  = iscoRadius(P.M, spin/P.M);
+    rOut = Math.max(P.dout*P.M, rIn*1.35);
+  }
+
+  /* ---- pass 1: raymarch into the HDR target ---- */
+  gl.bindTexture(gl.TEXTURE_2D, null);          // avoid a read/write feedback loop
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.viewport(0, 0, rw, rh2);
+  gl.useProgram(progMain);
+  gl.uniform2f(UM.uRes, rw, rh2);
+  gl.uniform1f(UM.uTime, simT);
+  gl.uniform1i(UM.uMode, P.mode);
+  gl.uniform1i(UM.uSteps, Math.round(P.steps));
+  gl.uniform1i(UM.uAA, P.aa);
+  gl.uniform1f(UM.uHScale, P.hs);
+  gl.uniform1f(UM.uExposure, P.exposure);
+  gl.uniform3f(UM.uCamPos, pos[0], pos[1], pos[2]);
+  gl.uniform3f(UM.uCamRight, right[0], right[1], right[2]);
+  gl.uniform3f(UM.uCamUp, up[0], up[1], up[2]);
+  gl.uniform3f(UM.uCamFwd, fwd[0], fwd[1], fwd[2]);
+  gl.uniform1f(UM.uTanHalfFov, Math.tan(P.fov*Math.PI/360));
+  gl.uniform1f(UM.uPixAng, 2*Math.tan(P.fov*Math.PI/360)/rh2);
+  gl.uniform1f(UM.uCamR, r0);
+  gl.uniform1f(UM.uCamTheta, th);
+  gl.uniform1f(UM.uCamPhi, ph);
+  gl.uniform1f(UM.uM, P.M);
+  gl.uniform1f(UM.uA, spin);
+  gl.uniform1f(UM.uDiskOn, P.diskOn);
+  gl.uniform1f(UM.uDiskInner, rIn);
+  gl.uniform1f(UM.uDiskOuter, rOut);
+  gl.uniform1f(UM.uDiskTemp, P.temp);
+  gl.uniform1f(UM.uDiskOpacity, P.dens);
+  gl.uniform1f(UM.uDiskBright, P.dbri);
+  gl.uniform1f(UM.uDiskTurb, P.turb);
+  gl.uniform1f(UM.uDiskFlow, P.flow);
+  gl.uniform1f(UM.uBeaming, P.beam);
+  gl.uniform1f(UM.uSpecShift, P.shift);
+  gl.uniform1f(UM.uSkyOn, P.skyOn);
+  gl.uniform1f(UM.uNebOn, P.nebOn);
+  gl.uniform1f(UM.uSkyBright, P.sky);
+  gl.uniform3f(UM.uBH1, bh1[0], bh1[1], bh1[2]);
+  gl.uniform3f(UM.uBH2, bh2[0], bh2[1], bh2[2]);
+  gl.uniform1f(UM.uM1, mm1);
+  gl.uniform1f(UM.uM2, mm2);
+  gl.uniform1f(UM.uFlash, P.mode === 2 ? Math.max(BIN.flash, 0) : 0);
+  gl.uniform1f(UM.uFlashR, BIN.flashR);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  /* ---- pass 2: bloom + tone map to the screen ---- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cw, ch);
+  gl.useProgram(progPost);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, fboTex);
+  gl.uniform1i(UP.uTex, 0);
+  gl.uniform2f(UP.uTexel, 1/rw, 1/rh2);
+  gl.uniform1f(UP.uBloom, P.bloom);
+  gl.uniform1f(UP.uBloomR, 13.0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+</script>
